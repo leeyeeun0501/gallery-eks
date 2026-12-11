@@ -4,7 +4,7 @@ metadata:
   name: app
   namespace: gallery
 spec:
-  replicas: 2
+  replicas: 1
   
   strategy:
     type: RollingUpdate
