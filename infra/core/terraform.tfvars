@@ -4,6 +4,6 @@ infra_eks_version = "1.36"
 # ARN의 계정 ID는 Terraform이 실행 계정으로 채운다. apply를 실행하는 주체와 관계없이 이 목록이 관리자로 고정된다
 # infra_eks_access_admin_principals = ["user/{IAM_USER_NAME}"]
 infra_eks_access_admin_principals = [
-    "user/kdt9",
-    "role/tf-core-gallery-iamrole-github-actions", # CI: infra/bootstrap-argocd가 클러스터에 Argo CD를 설치한다
-    ]
+  "user/kdt9",
+  "role/tf-core-gallery-iamrole-github-actions" # CI: infra/bootstrap-argocd가 클러스터에 Argo CD를 설치한다
+]
