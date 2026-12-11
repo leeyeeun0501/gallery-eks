@@ -1,0 +1,73 @@
+name: apps build
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: ["apps/**", ".github/workflows/apps.build.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/**", ".github/workflows/apps.build.yml"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: "ap-northeast-2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # 앱 목록. 앱을 추가하면 apps/{앱} · infra/shared 의 apps · 이 목록에 같은 이름을 추가한다
+    strategy:
+      matrix:
+        apps: [gallery]
+
+    # PR에서는 빌드만 검증하고, main에 병합되면 빌드한 이미지를 ECR에 push한다
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' }}
+      APP_DIR: apps/${{ matrix.apps }}
+      # infra/shared 의 저장소 이름 {namespace}-ecr-{앱}
+      ECR_REPOSITORY: tf-core-gallery-eks-ecr-${{ matrix.apps }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS Credentials (OIDC)
+        if: env.PUSH == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_IAMROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        if: env.PUSH == 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 태그: 커밋 SHA 7자리, 레이블: OCI 표준(revision · source · created)
+      - name: Image Metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.ecr.outputs.registry || 'local' }}/${{ env.ECR_REPOSITORY }}
+          tags: type=sha,prefix=,format=short
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # 빌드 캐시는 앱마다 범위(scope)를 나눈다. 같은 범위를 사용하면 앱끼리 캐시를 덮어쓴다
+      - name: Build and Push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ env.APP_DIR }}
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.apps }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.apps }}
